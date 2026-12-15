@@ -118,7 +118,7 @@ function finish(s){
   if(!h){r.textContent=ERR[s.err]||(s.err==='none'?'Trình duyệt này không tự chấm được, nhưng bạn vẫn nghe lại được giọng mình. Hãy mở bằng Google Chrome.':'Chưa nghe ra câu nào. Thử nói to hơn, gần mic hơn.');return}
   if(s.free){const f=$('free');f.value=(f.value.trim()+(l==='en'?' ':'')+h).trim();st.free[s.key]=f.value;save();r.textContent='Đã ghi. Nói tiếp được, hoặc sửa chữ rồi bấm Chép lời nói.';return}
   const x=score(l,s.text,h);c.querySelector('.t').innerHTML=mark(l,s.text,x.marks);
-  const k=l+s.text;st.best[k]=Math.max(x.pct,st.best[k]||0);st.last[k]={p:x.pct,m:x.marks.map(v=>v?v[0]:'.').join(''),h};save();sendBar();
+  const k=l+s.text;st.best[k]=Math.max(x.pct,st.best[k]||0);st.last[k]={p:x.pct,m:x.marks.map(v=>v?v[0]:'.').join(''),h};save();sendBar();if(sendHome({code:code()}))$('sendTxt').textContent='Đang gửi điểm về trang học…';
   r.innerHTML=resHTML(k);
 }
 function lock(on){$('copy').disabled=on||!code();document.querySelectorAll('.card button,.bar button,#les').forEach(b=>{if(b.dataset.a==='me')b.disabled=on||!clips[b.closest('.card').dataset.i];else b.disabled=on})}
@@ -136,7 +136,14 @@ function fromLink(){
 addEventListener('hashchange',()=>{fromLink();render()});
 // ---- hand scores to the study site: "PLN zh1=100,80,-,90;en3=..." ----
 function code(){const out=[];for(const l of['zh','en'])for(const x of DATA[l]){if(x.rev||!x.n)continue;const v=x.s.map(s=>st.best[l+s[0]]);if(v.some(a=>a!=null))out.push(l+x.n+'='+v.map(a=>a==null?'-':a).join(','))}return out.length?'PLN '+out.join(';'):''}
-function sendBar(){const s=only||les().s,n=s.filter(x=>st.best[st.l+x[0]]!=null).length;$('send').hidden=st.k!=='s';$('copy').disabled=!code();$('sendTxt').textContent=n?`Đã đọc ${n}/${s.length} câu. Chép điểm rồi dán vào phần Shadowing ở trang học.`:'Đọc xong các câu, bấm Chép điểm để chuyển sang phần Shadowing ở trang học.'}
+function sendBar(){const s=only||les().s,n=s.filter(x=>st.best[st.l+x[0]]!=null).length;$('send').hidden=st.k!=='s';$('copy').disabled=!code();$('sendTxt').textContent=n?`Đã đọc ${n}/${s.length} câu. `+(home()?'Điểm tự gửi về trang học.':'Chép điểm rồi dán vào phần Shadowing ở trang học.'):(home()?'Mỗi câu đọc xong, điểm tự gửi về trang học.':'Đọc xong các câu, bấm Chép điểm để chuyển sang phần Shadowing ở trang học.')}
+// ---- send straight back to the study page that opened this tab ----
+const HOME='https://d8a659ec-def6-43c5-b25b-821c71ba0380.frame.claudeusercontent.com';
+const home=()=>{try{return window.opener&&!window.opener.closed?window.opener:null}catch(e){return null}};
+function sendHome(m){const o=home();if(!o)return false;try{o.postMessage(Object.assign({pln:1},m),HOME);return true}catch(e){return false}}
+let replyTo=null;
+addEventListener('message',e=>{if(e.origin!==HOME||!e.data||e.data.pln!==1||!e.data.got)return;const n=String(e.data.note||'').slice(0,200);
+  if(e.data.got==='score')$('sendTxt').textContent='✓ Trang học đã nhận điểm. '+n;else if(replyTo)replyTo.textContent=(e.data.got==='text'?'✓ ':'')+n});
 async function clip(t){try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}}
 $('copy').onclick=async()=>{await clip(code());
   $('sendTxt').textContent='Đã chép. Sang trang học, mở phần Shadowing (tiếng Anh là Shadow phrases), bấm vào ô "Paste scores" rồi nhấn Cmd + V.'};
@@ -152,13 +159,15 @@ function render(){
   $('les').innerHTML=DATA[st.l].map((x,i)=>`<option value="${i}">Buổi ${x.n||'riêng'}: ${esc(x.t)}</option>`).join('');$('les').value=st[st.l];
   $('all').hidden=!(only&&st.k==='s');
   if(st.k==='f'){const x=les(),task=st.l==='en'&&topic!=='talk'&&x.sp;
-    $('list').innerHTML=`<div class="card" data-i="0"><p class="m" style="font-size:20px">${task?esc(x.sp):'Nói câu trả lời của bạn cho Claude.'}</p><p class="v">${task?'Nói 1–2 phút. ':''}Bấm mic và nói ${st.l==='zh'?'tiếng Trung':'tiếng Anh'}. Lời bạn nói hiện ở dưới, chép rồi dán vào ô trả lời ở trang học.</p><div class="row"><button class="mic" data-a="mic">Bấm để nói</button><button data-a="me" disabled>Nghe lại giọng mình</button></div><div class="lvl" hidden><i></i></div><div class="res" aria-live="polite"></div><textarea id="free" class="${st.l}" aria-label="Lời bạn nói" placeholder="Lời bạn nói sẽ hiện ở đây…">${esc(st.free[fKey()]||'')}</textarea><div class="row"><button class="pri" data-a="cp">Chép lời nói</button><button data-a="clr">Xóa, nói lại</button></div></div>`;sendBar();return}
+    $('list').innerHTML=`<div class="card" data-i="0"><p class="m" style="font-size:20px">${task?esc(x.sp):'Nói câu trả lời của bạn cho Claude.'}</p><p class="v">${task?'Nói 1–2 phút. ':''}Bấm mic và nói ${st.l==='zh'?'tiếng Trung':'tiếng Anh'}. Lời bạn nói hiện ở dưới, sửa nếu cần, rồi bấm Gửi sang trang học.</p><div class="row"><button class="mic" data-a="mic">Bấm để nói</button><button data-a="me" disabled>Nghe lại giọng mình</button></div><div class="lvl" hidden><i></i></div><div class="res" aria-live="polite"></div><textarea id="free" class="${st.l}" aria-label="Lời bạn nói" placeholder="Lời bạn nói sẽ hiện ở đây…">${esc(st.free[fKey()]||'')}</textarea><div class="row"><button class="pri" data-a="cp">Gửi sang trang học</button><button data-a="clr">Xóa, nói lại</button></div></div>`;sendBar();return}
   if(!items().length){$('list').innerHTML='<p>Buổi này chưa có mục này.</p>';sendBar();return}
   $('list').innerHTML=items().map((x,i)=>{const b=st.best[st.l+x[0]],z=st.last[st.l+x[0]];return`<div class="card" data-i="${i}"><div class="t ${st.l==='zh'?'zh':'en'}">${z?mark(st.l,x[0],unm(st.l,x[0],z.m)):esc(x[0])}</div>${x[1]?`<p class="py">${esc(x[1])}</p>`:''}${x[2]?`<p class="m">${esc(x[2])}</p>`:''}${x[3]?`<p class="v">${esc(x[3])}</p>`:''}<div class="row"><button class="pri" data-a="play">Nghe mẫu</button><button data-a="slow">Nghe chậm</button><button class="mic" data-a="mic">Bấm để nói</button><button data-a="me" disabled>Nghe lại giọng mình</button></div><div class="lvl" hidden><i></i></div><div class="res" aria-live="polite">${resHTML(st.l+x[0])}</div></div>`}).join('');sendBar();
 }
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('.card').dataset.i,a=b.dataset.a;
   if(a==='mic')return live?stop():start(i);
-  if(a==='cp'){const t=$('free').value.trim(),r=b.closest('.card').querySelector('.res');if(!t){r.textContent='Chưa có gì để chép. Bấm mic và nói trước đã.';return}clip(t).then(()=>r.textContent='Đã chép. Quay lại trang học, bấm vào ô trả lời rồi nhấn Cmd + V.');return}
+  if(a==='cp'){const t=$('free').value.trim(),r=b.closest('.card').querySelector('.res');if(!t){r.textContent='Chưa có gì để gửi. Bấm mic và nói trước đã.';return}
+    if(sendHome({text:t})){replyTo=r;r.textContent='Đang gửi sang trang học…';setTimeout(()=>{if(r.textContent==='Đang gửi sang trang học…')r.textContent='Trang học chưa trả lời. Có thể tab trang học đã đóng hoặc tải lại. Bấm lại nút vàng ở trang học để mở phòng này từ đó.'},3000);return}
+    clip(t).then(()=>r.textContent='Đã chép. Quay lại trang học, bấm vào ô trả lời rồi nhấn Cmd + V.');return}
   if(a==='clr'){$('free').value='';delete st.free[fKey()];save();idb('readwrite',o=>o.delete(fKey()));if(clips[0]){URL.revokeObjectURL(clips[0]);delete clips[0]}b.closest('.card').querySelector('[data-a=me]').disabled=true;return}
   if(a==='play')say(items()[i][0]);if(a==='slow')say(items()[i][0],true);
   if(a==='me'&&clips[i]){stopAudio();player=new Audio(clips[i]);player.play()}};
